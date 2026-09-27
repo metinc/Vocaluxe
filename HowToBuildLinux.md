@@ -40,6 +40,13 @@ Output/Vocaluxe
 `make` builds `PitchTracker`, the GStreamer glue library, Vocaluxe and the party modes in the configuration
 `ReleaseLinux` (platform `x64`) into the `Output` folder. `make clean` removes the build results, except the build
 results of the party modes. You can start `Output/Vocaluxe` from any folder.
+From the checkout, `./vocaluxe` also launches the build.
+
+```bash
+Output/Vocaluxe --songfolder "/path/to/your songs"
+```
+
+Run `make test` to build and run the test suite.
 
 ## Install
 
@@ -111,6 +118,8 @@ flatpak run org.vocaluxe.Vocaluxe
 
 * Vocaluxe stores the configuration, profiles, highscores and logs in `~/.config/Vocaluxe`.
   Put your songs into its `Songs` folder, or add song folders in the options.
+* On first start, Vocaluxe copies missing default guest profiles into the data folder. Existing profiles are preserved,
+  and bundled avatars are loaded from the program folder.
 * The web server for the WebApp is on by default, so phones in the local network can connect to it. You can switch it
   off in the server options. The default port is 3000. If your system has a firewall, open this port.
 * Webcams are not available on Linux yet.

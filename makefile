@@ -16,6 +16,13 @@ clean:
 	$(MAKE) -C PitchTracker clean
 	$(MAKE) -C GstreamerSharpGlue clean
 
+.PHONY: all clean install install_icon run test
+run:
+	./vocaluxe
+
+test: all
+	dotnet test Tests/Tests.csproj -p:Platform=$(ARCH) -c ReleaseLinux
+
 INSTALLPATH?=/usr/share/vocaluxe
 WRONG_ARCH=$(shell echo $(ARCH) | sed -e s/x86/x64/ -e s/x64/x86/)
 install:

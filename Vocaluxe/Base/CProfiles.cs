@@ -117,7 +117,7 @@ namespace Vocaluxe.Base
                             newProf.Id = Guid.NewGuid();
                             if (newProf.Avatar == null)
                             {
-                                newProf.Avatar = _Avatars.Values.First();
+                                newProf.Avatar = _Avatars.Values.FirstOrDefault();
                             }
                             else if (newProf.Avatar.Id < 0)
                             {
@@ -364,6 +364,7 @@ namespace Vocaluxe.Base
         {
             var profile = new CProfile
             {
+                Avatar = _Avatars.Values.FirstOrDefault(),
                 FilePath = fileName != "" ? Path.Combine(CConfig.ProfileFolders[0], fileName) : string.Empty
             };
 

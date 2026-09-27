@@ -859,6 +859,18 @@ namespace Vocaluxe.Base
         /// <param name="args">Parameters</param>
         public static void LoadCommandLineParams(string[] args)
         {
+#if LINUX
+            // Preserve shell argument boundaries and absolute Unix paths.
+            _Params.Clear();
+            _Values.Clear();
+            for (var i = 0; i < args.Length; i++)
+            {
+                if (!args[i].StartsWith("-", StringComparison.Ordinal))
+                    continue;
+                _Params.Add(args[i].TrimStart('-'));
+                _Values.Add(i + 1 < args.Length && !args[i + 1].StartsWith("-", StringComparison.Ordinal) ? args[++i] : "");
+            }
+#else
             var spliterParam = new Regex(@"-{1,2}|\/", RegexOptions.IgnoreCase);
 
             //Complete argument string
@@ -903,6 +915,7 @@ namespace Vocaluxe.Base
                         break;
                 }
             }
+#endif
         }
 
         /// <summary>

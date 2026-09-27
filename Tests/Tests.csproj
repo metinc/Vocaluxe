@@ -16,6 +16,12 @@
     <PackageReference Include="coverlet.collector" Version="10.1.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../Output/Profiles/guest*.xml" Link="LinuxProfiles/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+          Condition="$(Configuration.EndsWith('Linux'))" />
+    <None Include="../Output/Profiles/Vocaluxe Avatars 2024 (Official)/Guest/*.png" Link="LinuxProfiles/Avatars/Guest/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" Condition="$(Configuration.EndsWith('Linux'))" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Update="VocaluxeLib\Log\CLogTest.cs">
       <AutoGen>True</AutoGen>
       <DesignTime>True</DesignTime>

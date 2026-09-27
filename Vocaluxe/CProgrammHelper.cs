@@ -26,7 +26,29 @@ namespace Vocaluxe
     /// </summary>
     static class CProgrammHelper
     {
-#if LINUX || MAC || INSTALLER
+#if LINUX
+        internal static void EnsureProfileFolderExists(string defaultsPath, string profilePath)
+        {
+            Directory.CreateDirectory(profilePath);
+            var marker = Path.Combine(profilePath, ".defaults-installed");
+            if (File.Exists(marker) || !Directory.Exists(defaultsPath))
+            {
+                return;
+            }
+
+            // An older installation can have a profiles directory without the default guests.
+            foreach (var file in Directory.GetFiles(defaultsPath, "*.xml"))
+            {
+                var destination = Path.Combine(profilePath, Path.GetFileName(file));
+                if (!File.Exists(destination))
+                {
+                    File.Copy(file, destination);
+                }
+            }
+
+            File.WriteAllText(marker, string.Empty);
+        }
+#elif MAC || INSTALLER
         /// <summary>
         ///     Copies the default profiles (e.g. the guests) from the program folder to the data folder on the first start.
         ///     The program folder might not be writable (e.g. C:\Program Files), so profiles must be edited in the data folder.
@@ -68,7 +90,10 @@ namespace Vocaluxe
 #endif
             path = Path.GetDirectoryName(Assembly.GetEntryAssembly().Location) + Path.DirectorySeparatorChar + path;
             COSFunctions.AddEnvironmentPath(path);
-#if LINUX || MAC || INSTALLER
+#if LINUX
+            EnsureProfileFolderExists(Path.Combine(CSettings.ProgramFolder, CSettings.FolderNameProfiles),
+                Path.Combine(CSettings.DataFolder, CSettings.FolderNameProfiles));
+#elif MAC || INSTALLER
             _CopyDefaultProfiles();
 #endif
         }

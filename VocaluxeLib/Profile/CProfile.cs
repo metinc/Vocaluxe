@@ -67,9 +67,15 @@ namespace VocaluxeLib.Profile
         public string AvatarFileName
             // ReSharper restore UnusedMember.Global
         {
-            get { return Path.GetFileName(Avatar.FileName); }
+            get { return Avatar == null ? string.Empty : Path.GetFileName(Avatar.FileName); }
             set
             {
+                if (string.IsNullOrEmpty(value))
+                {
+                    Avatar = null;
+                    return;
+                }
+
                 Avatar = CBase.Profiles.GetAvatarByFilename(value);
                 if (Avatar == null)
                 {

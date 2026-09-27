@@ -9,14 +9,14 @@ objects = \
 	ptAKF.o \
 	PitchWrapper.o
 
-CPPFLAGS = -std=gnu++11 -fPIC
+CPPFLAGS += -std=gnu++11 -fPIC
 
 PitchTracker: $(objects)
 ifeq ($(shell uname),Darwin)
 	$(CXX) -shared -o libPitchTracker.dylib -fPIC $(objects)
 	cp libPitchTracker.dylib ../Output/
 else
-	$(CXX) -shared -o libPitchTracker.dll.so -fPIC $(objects)
+	$(CXX) -shared -Wl,-z,defs -o libPitchTracker.dll.so -fPIC $(objects)
 	strip libPitchTracker.dll.so
 	cp libPitchTracker.dll.so ../Output/
 endif

@@ -83,10 +83,6 @@ namespace Vocaluxe
                 COSFunctions.AddEnvironmentPath(path);
             }
 
-            // Make sure SQLitePCL is initialized before any DB usage
-            Batteries_V2.Init();
-
-
             // Close program if there is another instance running
             if (!_EnsureSingleInstance())
             {
@@ -124,6 +120,8 @@ namespace Vocaluxe
                     CSettings.GetFullVersionText(),
                     CReporter.ShowReporterFunc,
                     ELogLevel.Information);
+
+                Batteries_V2.Init();
 
                 if (!CProgrammHelper.CheckRequirements())
                 {
