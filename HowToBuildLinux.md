@@ -46,7 +46,9 @@ From the checkout, `./vocaluxe` also launches the build.
 Output/Vocaluxe --songfolder "/path/to/your songs"
 ```
 
-Run `make test` to build and run the test suite.
+Run `make test` to build and run the test suite. The recording checks use generated stereo tones at
+16, 32, 44.1, 48 and 96 kHz to verify sample-rate conversion, continuity, volume and pitch. The decoding
+checks use FFmpeg 8 and the `ffmpeg` command to generate media fixtures.
 
 ## Install
 
@@ -120,6 +122,8 @@ flatpak run org.vocaluxe.Vocaluxe
   Put your songs into its `Songs` folder, or add song folders in the options.
 * On first start, Vocaluxe copies missing default guest profiles into the data folder. Existing profiles are preserved,
   and bundled avatars are loaded from the program folder.
+* Select a microphone and channel in the recording options. PortAudio chooses a supported capture rate
+  and converts it to 44.1 kHz for pitch analysis. The game log reports the device, capture rate and channel count.
 * The web server for the WebApp is on by default, so phones in the local network can connect to it. You can switch it
   off in the server options. The default port is 3000. If your system has a firewall, open this port.
 * Webcams are not available on Linux yet.

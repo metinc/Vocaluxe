@@ -152,7 +152,8 @@ int PtAKF::_GetNote(float samples[_SampleCt], float* restrict maxVolume, float w
 
 	float maxVolumeL = 0;
 	for(int i = _SampleCt / 2; i < _SampleCt; i++){
-		float vol = abs(samples[i]);
+		// The integer abs overload truncates normalized microphone levels to zero.
+		float vol = std::abs(samples[i]);
 		if(vol > maxVolumeL)
 			maxVolumeL = vol;
 	}
@@ -382,7 +383,7 @@ namespace PitchTrackerAKF{
 	static const double HalftoneBase = 1.05946309436; // 2^(1/12) -> HalftoneBase^12 = 2 (one octave)
 
 	void Init(double baseToneFrequency, int minHalfTone, int maxHalfTone){
-		if(SamplesPerPeriodPerTone && abs(baseToneFrequency - BaseToneFrequency) < 1. && minHalfTone == MinHalfTone && maxHalfTone == MaxHalfTone)
+		if(SamplesPerPeriodPerTone && std::abs(baseToneFrequency - BaseToneFrequency) < 1. && minHalfTone == MinHalfTone && maxHalfTone == MaxHalfTone)
 			return;
 		BaseToneFrequency = baseToneFrequency;
 		MinHalfTone = minHalfTone;
@@ -426,7 +427,7 @@ namespace PitchTrackerAKF{
 			T xn = samples[sampleIndex];
 			T xnt = samples[correlatingSampleIndex] * fLow + samples[correlatingSampleIndex + 1] * fHigh;
 			accumDistAKF += xn * xnt;
-			accumDistAMDF += abs(xn - xnt);
+			accumDistAMDF += std::abs(xn - xnt);
 		}
 
 		accumDistAKF /= sampleCt;
@@ -444,7 +445,7 @@ namespace PitchTrackerAKF{
 			return -1;
 		T maxVolumeL = 0;
 		for(int i = 0; i < sampleCt; i++){
-			T vol = abs(samples[i]);
+			T vol = std::abs(samples[i]);
 			if(vol > maxVolumeL)
 				maxVolumeL = vol;
 		}

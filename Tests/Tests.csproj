@@ -20,6 +20,8 @@
           Condition="$(Configuration.EndsWith('Linux'))" />
     <None Include="../Output/Profiles/Vocaluxe Avatars 2024 (Official)/Guest/*.png" Link="LinuxProfiles/Avatars/Guest/%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" Condition="$(Configuration.EndsWith('Linux'))" />
+    <None Include="../Output/libPitchTracker.dll.so" Link="libPitchTracker.dll.so" CopyToOutputDirectory="PreserveNewest"
+          Condition="$(Configuration.EndsWith('Linux')) And Exists('../Output/libPitchTracker.dll.so')" />
   </ItemGroup>
   <ItemGroup>
     <Compile Update="VocaluxeLib\Log\CLogTest.cs">

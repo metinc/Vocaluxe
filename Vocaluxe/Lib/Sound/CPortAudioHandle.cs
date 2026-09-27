@@ -18,6 +18,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using PortAudioSharp;
 using VocaluxeLib.Log;
 
@@ -37,6 +38,20 @@ namespace Vocaluxe.Lib.Sound
 
         private bool _Disposed;
         private readonly List<IntPtr> _Streams = new List<IntPtr>();
+
+        // The bundled binding cannot pass a null output parameter to this API.
+        [DllImport("PortAudio.dll", EntryPoint = "Pa_IsFormatSupported", CallingConvention = CallingConvention.Cdecl)]
+        private static extern PortAudio.PaError _IsInputFormatSupported(
+            ref PortAudio.PaStreamParameters inputParameters, IntPtr outputParameters, double sampleRate);
+
+        public bool IsInputFormatSupported(PortAudio.PaStreamParameters inputParameters, int sampleRate)
+        {
+            lock (_Mutex)
+            {
+                if (_Disposed) throw new ObjectDisposedException("CPortAudioHandle");
+                return _IsInputFormatSupported(ref inputParameters, IntPtr.Zero, sampleRate) == PortAudio.PaError.paNoError;
+            }
+        }
 
         /// <summary>
         ///     Initializes PortAudio library (if required)
@@ -221,7 +236,8 @@ namespace Vocaluxe.Lib.Sound
                     try
                     {
                         var isStoppedResult = PortAudio.Pa_IsStreamStopped(stream);
-                        if (isStoppedResult == PortAudio.PaError.paStreamIsNotStopped)
+                        // Pa_IsStreamStopped returns 0 while running, 1 when stopped.
+                        if (isStoppedResult == PortAudio.PaError.paNoError)
                         {
                             var stopResult = PortAudio.Pa_StopStream(stream);
                             if (stopResult != PortAudio.PaError.paNoError &&

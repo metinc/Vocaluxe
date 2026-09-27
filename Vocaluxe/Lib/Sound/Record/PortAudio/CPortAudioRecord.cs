@@ -16,6 +16,7 @@
 #endregion
 
 using System;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using VocaluxeLib.Log;
@@ -28,6 +29,18 @@ namespace Vocaluxe.Lib.Sound.Record.PortAudio
         private CPortAudioHandle _PaHandle;
         private PortAudioSharp.PortAudio.PaStreamCallbackDelegate _MyRecProc;
         private IntPtr[] _RecHandle;
+        private CRecordingResampler[] _Resamplers;
+
+        internal static int SelectSampleRate(int defaultSampleRate, Func<int, bool> isSupported)
+        {
+            // Prefer the hardware default to avoid asking ALSA for unsupported
+            // rates on devices such as USB microphones that only accept 48 kHz.
+            foreach (var rate in new[] { defaultSampleRate, 44100, 48000, 32000, 16000, 96000 }.Distinct())
+            {
+                if (rate > 0 && isSupported(rate)) return rate;
+            }
+            return 0;
+        }
 
         /// <summary>
         ///     Init PortAudio and list record devices
@@ -58,6 +71,7 @@ namespace Vocaluxe.Lib.Sound.Record.PortAudio
                 }
 
                 _RecHandle = new IntPtr[_Devices.Count];
+                _Resamplers = new CRecordingResampler[_Devices.Count];
                 _MyRecProc = _MyPaStreamCallback;
                 _Initialized = true;
             }
@@ -101,7 +115,7 @@ namespace Vocaluxe.Lib.Sound.Record.PortAudio
                         try
                         {
                             if (PortAudioSharp.PortAudio.Pa_IsStreamStopped(handle) !=
-                                PortAudioSharp.PortAudio.PaError.paStreamIsNotStopped)
+                                PortAudioSharp.PortAudio.PaError.paNoError)
                             {
                                 break;
                             }
@@ -152,21 +166,35 @@ namespace Vocaluxe.Lib.Sound.Record.PortAudio
                     continue;
                 }
 
+                var deviceInfo = PortAudioSharp.PortAudio.Pa_GetDeviceInfo(_Devices[dev].Id);
                 PortAudioSharp.PortAudio.PaStreamParameters? inputParams =
                     new PortAudioSharp.PortAudio.PaStreamParameters
                     {
                         channelCount = _Devices[dev].Channels,
                         device = _Devices[dev].Id,
                         sampleFormat = PortAudioSharp.PortAudio.PaSampleFormat.paInt16,
-                        suggestedLatency = PortAudioSharp.PortAudio.Pa_GetDeviceInfo(_Devices[dev].Id).defaultLowInputLatency,
+                        suggestedLatency = deviceInfo.defaultLowInputLatency,
                         hostApiSpecificStreamInfo = IntPtr.Zero
                     };
 
-                if (!_PaHandle.OpenInputStream(
+                var sampleRate = SelectSampleRate((int)Math.Round(deviceInfo.defaultSampleRate),
+                    rate => _PaHandle.IsInputFormatSupported(inputParams.Value, rate));
+                if (sampleRate == 0)
+                {
+                    CLog.Error("No supported recording sample rate for " + deviceInfo.name);
+                }
+                else
+                {
+                    // Each device needs its own conversion state, recreated on
+                    // every start. The pitch trackers require 44.1 kHz input.
+                    _Resamplers[dev] = new CRecordingResampler(sampleRate, _Devices[dev].Channels);
+                }
+
+                if (sampleRate == 0 || !_PaHandle.OpenInputStream(
                         out _RecHandle[dev],
                         ref inputParams,
-                        44100,
-                        882,
+                        sampleRate,
+                        (uint)Math.Max(1, sampleRate / 50),
                         PortAudioSharp.PortAudio.PaStreamFlags.paNoFlag,
                         _MyRecProc,
                         new IntPtr(dev)))
@@ -220,6 +248,9 @@ namespace Vocaluxe.Lib.Sound.Record.PortAudio
 
                     return false;
                 }
+
+                CLog.Information("Recording from " + deviceInfo.name + " at " + sampleRate + " Hz (" +
+                    _Devices[dev].Channels + " channels); pitch analysis at 44100 Hz");
             }
 
             return true;
@@ -251,7 +282,9 @@ namespace Vocaluxe.Lib.Sound.Record.PortAudio
                 try
                 {
                     var isStoppedResult = PortAudioSharp.PortAudio.Pa_IsStreamStopped(handle);
-                    if (isStoppedResult == PortAudioSharp.PortAudio.PaError.paStreamIsNotStopped)
+                    // This status function returns 0 for running, not the
+                    // negative paStreamIsNotStopped error code.
+                    if (isStoppedResult == PortAudioSharp.PortAudio.PaError.paNoError)
                     {
                         var stopResult = PortAudioSharp.PortAudio.Pa_StopStream(handle);
                         if (stopResult != PortAudioSharp.PortAudio.PaError.paNoError &&
@@ -336,9 +369,11 @@ namespace Vocaluxe.Lib.Sound.Record.PortAudio
 
                     var recbuffer = new byte[numBytes];
 
-                    // copy from managed to unmanaged memory
+                    // Copy interleaved PCM from native memory, then normalize
+                    // the rate before splitting the channels into player buffers.
                     Marshal.Copy(input, recbuffer, 0, (int)numBytes);
-                    _HandleData(dev, recbuffer);
+                    var converted = _Resamplers[userData.ToInt32()].Convert(recbuffer);
+                    if (converted.Length > 0) _HandleData(dev, converted);
                 }
             }
             catch (Exception e)
