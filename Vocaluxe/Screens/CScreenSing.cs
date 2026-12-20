@@ -24,6 +24,7 @@ using System.Timers;
 using Vocaluxe.Base;
 using Vocaluxe.Base.Fonts;
 using Vocaluxe.Lib.Sound;
+using Vocaluxe.Lib.Sound.Playback;
 using VocaluxeLib;
 using VocaluxeLib.Draw;
 using VocaluxeLib.Log;
@@ -1917,20 +1918,18 @@ namespace Vocaluxe.Screens
             _Statics[_StaticPauseCover].Texture = song.CoverTextureSmall;
             _Statics[_StaticPauseCover].Aspect = EAspect.Crop;
 
-            if (CGame.AudioMode == EAudioMode.TR_AUDIOMODE_INSTRUMENTAL || CGame.AudioMode == EAudioMode.TR_AUDIOMODE_KARAOKE)
+            var useInstrumental = CGame.AudioMode is EAudioMode.TR_AUDIOMODE_INSTRUMENTAL or EAudioMode.TR_AUDIOMODE_KARAOKE or EAudioMode.TR_AUDIOMODE_VOCALS;
+            var track = useInstrumental ? song.GetInstrumental() : song.GetMP3();
+            var vocals = CGame.AudioMode == EAudioMode.TR_AUDIOMODE_VOCALS ? song.GetVocals() : null;
+            var effect = !useInstrumental && CConfig.Config.Sound.KaraokeEffect == EOffOn.TR_CONFIG_ON ? EAudioEffect.Karaoke : EAudioEffect.None;
+            var gain = CConfig.Config.Sound.NormalizeSongVolume == EOffOn.TR_CONFIG_ON ? CSongLoudness.GetGain(track, vocals) : 1f;
+            _CurrentStream = CSound.Load(track, prescan: true, effect: effect, gain: gain);
+
+            if (vocals != null)
             {
-                _CurrentStream = CSound.Load(song.GetInstrumental(), false, true, EAudioEffect.None);
-            }
-            else if (CGame.AudioMode == EAudioMode.TR_AUDIOMODE_VOCALS)
-            {
-                _CurrentStream = CSound.Load(song.GetInstrumental(), false, true, EAudioEffect.None);
-                _CurrentStreamVocals = CSound.Load(song.GetVocals(), false, true, EAudioEffect.None);
+                _CurrentStreamVocals = CSound.Load(vocals, prescan: true, gain: gain);
                 CSound.SetStreamVolume(_CurrentStreamVocals, CConfig.VocalsVolume);
                 CSound.SetPosition(_CurrentStreamVocals, song.Start);
-            }
-            else
-            {
-                _CurrentStream = CSound.Load(song.GetMP3(), false, true, CConfig.Config.Sound.KaraokeEffect == EOffOn.TR_CONFIG_ON ? EAudioEffect.Karaoke : EAudioEffect.None);
             }
 
             CSound.SetStreamVolume(_CurrentStream, 100);

@@ -1,6 +1,12 @@
 ScreenOptionsSound
 
 ++++++++++
+Version 7:
+
+Add the optional <SelectSlideNormalizeSongVolume> and the label
+"TR_SCREENOSOUND_NORMALIZESONGVOLUME".
+
+++++++++++
 Version 6:
 (2026 Oct 18)
 

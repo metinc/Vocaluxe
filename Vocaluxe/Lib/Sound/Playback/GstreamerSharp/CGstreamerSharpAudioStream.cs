@@ -56,6 +56,16 @@ namespace Vocaluxe.Lib.Sound.Playback.GstreamerSharp
             }
         }
 
+        public override float Gain
+        {
+            get { return base.Gain; }
+            set
+            {
+                base.Gain = value;
+                _SetElementVolume();
+            }
+        }
+
         public override float Length
         {
             get
@@ -238,7 +248,8 @@ namespace Vocaluxe.Lib.Sound.Playback.GstreamerSharp
 
             _Element["audio-sink"] = audioSinkBin;
 #if WIN
-            _Element["flags"] = 1 << 1; // GST_PLAY_FLAG_AUDIO
+            // Normalized tracks can need amplification above the audio sink's volume limit.
+            _Element["flags"] = Gain == 1f ? 1 << 1 : (1 << 1) | (1 << 4);
 #else
             // GST_PLAY_FLAG_AUDIO | GST_PLAY_FLAG_SOFT_VOLUME: without soft volume playbin passes the volume to the audio sink,
             // which ignores it on macOS (osxaudiosink), so volume settings and fades had no effect
@@ -341,7 +352,7 @@ namespace Vocaluxe.Lib.Sound.Playback.GstreamerSharp
         {
             if (_Element != null)
             {
-                _Element["volume"] = Volume * VolumeMax;
+                _Element["volume"] = PlaybackVolume;
             }
         }
 

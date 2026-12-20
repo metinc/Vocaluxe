@@ -26,7 +26,7 @@ namespace Vocaluxe.Screens
         // Version number for theme files. Increment it, if you've changed something on the theme files!
         protected override int _ScreenVersion
         {
-            get { return 6; }
+            get { return 7; }
         }
 
         protected override EScreen _OptionsScreen
@@ -41,6 +41,7 @@ namespace Vocaluxe.Screens
         private const string _SelectSlideGameMusicVolume = "SelectSlideGameMusicVolume";
         private const string _SelectSlideSoundEffectVolume = "SelectSlideSoundEffectVolume";
         private const string _SelectSlideKaraokeEffect = "SelectSlideKaraokeEffect";
+        private const string _SelectSlideNormalizeSongVolume = "SelectSlideNormalizeSongVolume";
 
         private const string _ButtonExit = "ButtonExit";
 
@@ -54,7 +55,7 @@ namespace Vocaluxe.Screens
             _ThemeSelectSlides = new string[]
             {
                 _SelectSlideBackgroundMusic, _SelectSlideBackgroundMusicVolume, _SelectSlideBackgroundMusicSource, _SelectSlidePreviewMusicVolume, _SelectSlideGameMusicVolume,
-                _SelectSlideSoundEffectVolume, _SelectSlideKaraokeEffect
+                _SelectSlideSoundEffectVolume, _SelectSlideKaraokeEffect, _SelectSlideNormalizeSongVolume
             };
         }
 
@@ -76,6 +77,11 @@ namespace Vocaluxe.Screens
             _SelectSlides[_SelectSlideSoundEffectVolume].AddValues(new string[]
                 { "0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100" });
             _SelectSlides[_SelectSlideSoundEffectVolume].Selection = CConfig.SoundEffectVolume / 5;
+            if (_SelectSlides.ContainsKey(_SelectSlideNormalizeSongVolume))
+            {
+                _SelectSlides[_SelectSlideNormalizeSongVolume].SetValues<EOffOn>((int)CConfig.Config.Sound.NormalizeSongVolume);
+            }
+
             if (CConfig.Config.Sound.PlayBackLib == EPlaybackLib.GstreamerSharp)
             {
                 _SelectSlides[_SelectSlideKaraokeEffect].SetValues<EOffOn>((int)CConfig.Config.Sound.KaraokeEffect);
@@ -177,6 +183,10 @@ namespace Vocaluxe.Screens
             _SelectSlides[_SelectSlideGameMusicVolume].Selection = CConfig.GameMusicVolume / 5;
             _SelectSlides[_SelectSlideSoundEffectVolume].Selection = CConfig.SoundEffectVolume / 5;
             _SelectSlides[_SelectSlidePreviewMusicVolume].Selection = CConfig.PreviewMusicVolume / 5;
+            if (_SelectSlides.ContainsKey(_SelectSlideNormalizeSongVolume))
+            {
+                _SelectSlides[_SelectSlideNormalizeSongVolume].Selection = (int)CConfig.Config.Sound.NormalizeSongVolume;
+            }
         }
 
         private void _SaveConfig()
@@ -187,6 +197,11 @@ namespace Vocaluxe.Screens
             CConfig.Config.Sound.BackgroundMusic = (EBackgroundMusicOffOn)_SelectSlides[_SelectSlideBackgroundMusic].Selection;
             CConfig.Config.Sound.BackgroundMusicSource = (EBackgroundMusicSource)_SelectSlides[_SelectSlideBackgroundMusicSource].Selection;
             CConfig.BackgroundMusicVolume = _SelectSlides[_SelectSlideBackgroundMusicVolume].Selection * 5;
+            if (_SelectSlides.ContainsKey(_SelectSlideNormalizeSongVolume))
+            {
+                CConfig.Config.Sound.NormalizeSongVolume = (EOffOn)_SelectSlides[_SelectSlideNormalizeSongVolume].Selection;
+            }
+
             if (CConfig.Config.Sound.PlayBackLib == EPlaybackLib.GstreamerSharp)
             {
                 CConfig.Config.Sound.KaraokeEffect = (EOffOn)_SelectSlides[_SelectSlideKaraokeEffect].Selection;

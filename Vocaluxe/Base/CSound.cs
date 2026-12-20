@@ -132,9 +132,9 @@ namespace Vocaluxe.Base
         }
 
         #region Stream Handling
-        public static int Load(string media, bool loop = false, bool prescan = false, EAudioEffect effekt = EAudioEffect.None)
+        public static int Load(string media, bool loop = false, bool prescan = false, EAudioEffect effect = EAudioEffect.None, float gain = 1f)
         {
-            return _Playback.Load(media, loop, prescan, effekt);
+            return _Playback.Load(media, loop, prescan, effect, gain);
         }
 
         public static void Close(int stream)
@@ -180,6 +180,11 @@ namespace Vocaluxe.Base
         public static void SetStreamVolume(int stream, int volume)
         {
             _Playback.SetStreamVolume(stream, volume);
+        }
+
+        public static void SetStreamGain(int stream, float gain)
+        {
+            _Playback.SetStreamGain(stream, gain);
         }
 
         public static void SetLoop(int stream, bool loop)

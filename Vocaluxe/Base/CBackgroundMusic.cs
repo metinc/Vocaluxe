@@ -18,7 +18,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 using System.Threading.Tasks;
+using Vocaluxe.Lib.Sound.Playback;
 using VocaluxeLib;
 using VocaluxeLib.Draw;
 using VocaluxeLib.Songs;
@@ -28,10 +30,36 @@ namespace Vocaluxe.Base
 {
     static class CBackgroundMusic
     {
+        private sealed class CPreviewPlayer : CSongPlayer
+        {
+            private float _InitialGain;
+
+            public CPreviewPlayer() : base(true) { }
+
+            public void Load(CSong song, bool normalize)
+            {
+                _InitialGain = normalize ? 0f : 1f;
+                base.Load(song);
+            }
+
+            public void SetGain(float gain) => CSound.SetStreamGain(_StreamId, gain);
+
+            protected override int _LoadStream(string file) => CSound.Load(file, Loop, prescan: true, gain: _InitialGain);
+        }
+
+        private sealed class CPreviewStart(float position, bool normalize)
+        {
+            public readonly bool Normalize = normalize;
+            public float Position = position;
+            public int LengthWaits;
+            public CancellationTokenSource Cancellation;
+            public Task<float> Gain;
+        }
+
         private static bool _Initialized;
 
         private static readonly CSongPlayer _BGPlayer = new CSongPlayer();
-        private static readonly CSongPlayer _PreviewPlayer = new CSongPlayer(true);
+        private static readonly CPreviewPlayer _PreviewPlayer = new CPreviewPlayer();
         private static readonly CSongPlayer _EventPlayer = new CSongPlayer(true);
         private static CSongPlayer _CurPlayer;
         private static CSongPlayer _PlayerBeforeEvent;
@@ -50,10 +78,9 @@ namespace Vocaluxe.Base
         private static bool _BackgroundMusicAdded;
         private static bool _Disabled;
 
-        private static Task _PreviewStartHelperTask;
-        private static int _PreviewStartWaitCounter;
+        private static CPreviewStart _PreviewStart;
         private const int _PreviewStartWaitMaxTries = 10;
-        private static readonly object _PreviewStartHelperTaskLock = new Object();
+        private static readonly object _PreviewLock = new Object();
 
         public static bool VideoEnabled
         {
@@ -200,6 +227,11 @@ namespace Vocaluxe.Base
 
         public static void Close()
         {
+            lock (_PreviewLock)
+            {
+                _CancelPreviewStart();
+            }
+
             _BGPlayer.Close();
             _PreviewPlayer.Close();
             _EventPlayer.Close();
@@ -213,6 +245,11 @@ namespace Vocaluxe.Base
 
         public static void Play()
         {
+            if (IsPlayingPreview && _PreviewStart != null)
+            {
+                return;
+            }
+
             if (!IsPlayingPreview && CConfig.Config.Sound.BackgroundMusic != EBackgroundMusicOffOn.TR_CONFIG_ON)
             {
                 return;
@@ -235,10 +272,17 @@ namespace Vocaluxe.Base
 
         public static void Stop()
         {
-            _CurPlayer.Stop();
-            if (!IsPlayingPreview)
+            lock (_PreviewLock)
             {
-                _CurrentPlaylistElement = null;
+                _CurPlayer.Stop();
+                if (IsPlayingPreview)
+                {
+                    _CancelPreviewStart();
+                }
+                else
+                {
+                    _CurrentPlaylistElement = null;
+                }
             }
         }
 
@@ -312,18 +356,9 @@ namespace Vocaluxe.Base
 
         public static void Update()
         {
-            if (_PreviewStartHelperTask != null && (_PreviewPlayer.Length > 0 || _PreviewStartWaitCounter++ >= _PreviewStartWaitMaxTries))
+            if (_PreviewStart != null && IsPlayingPreview)
             {
-                lock (_PreviewStartHelperTaskLock)
-                {
-                    // Recheck the condition as it cloud have change before we got the lock
-                    if (_PreviewStartHelperTask != null && (_PreviewPlayer.Length > 0 || _PreviewStartWaitCounter++ >= _PreviewStartWaitMaxTries))
-                    {
-                        _PreviewStartHelperTask.RunSynchronously();
-                        _PreviewStartHelperTask = null;
-                        _PreviewStartWaitCounter = 0;
-                    }
-                }
+                _StartPreviewWhenReady();
             }
 
             if (!IsPlaying)
@@ -409,78 +444,116 @@ namespace Vocaluxe.Base
                 throw new ArgumentNullException("song");
             }
 
-            if (!IsPlayingPreview)
+            lock (_PreviewLock)
             {
-                Pause();
-                CSound.SetGlobalVolume(CConfig.PreviewMusicVolume);
+                if (IsPlayingPreview && _PreviewPlayer.SongId == song.Id &&
+                    (_PreviewStart != null || _PreviewPlayer.Position + 30 < _PreviewPlayer.Length))
+                {
+                    return;
+                }
+
+                if (!IsPlayingPreview)
+                {
+                    Pause();
+                    CSound.SetGlobalVolume(CConfig.PreviewMusicVolume);
+                }
+
+                _CancelPreviewStart();
+                var normalize = CConfig.Config.Sound.NormalizeSongVolume == EOffOn.TR_CONFIG_ON;
+                _PreviewPlayer.Load(song, normalize);
+                _CurPlayer = _PreviewPlayer;
+                if (_PreviewPlayer.SoundLoaded)
+                {
+                    var position = start < 0 && song.Preview.Source != EDataSource.None ? song.Preview.StartTime : start;
+                    _PreviewStart = new CPreviewStart(position, normalize);
+                }
             }
+        }
 
-            //Change song position only if song is changed or near to end
-            var songChanged = _CurPlayer.SongId != song.Id;
-            if (!songChanged && _CurPlayer.Position + 30 < _CurPlayer.Length)
+        private static void _StartPreviewWhenReady()
+        {
+            lock (_PreviewLock)
             {
-                return;
-            }
+                var preview = _PreviewStart;
+                if (preview == null || !IsPlayingPreview)
+                {
+                    return;
+                }
 
-            _PreviewPlayer.Load(song);
-
-            lock (_PreviewStartHelperTaskLock)
-            {
-                _PreviewStartHelperTask = new Task(() =>
+                if (preview.Gain == null)
                 {
                     var length = _PreviewPlayer.Length;
-                    if (length < 1)
+                    if (length <= 0 && preview.LengthWaits++ < _PreviewStartWaitMaxTries)
                     {
-                        length = 30; // If length is unknow or invalid assume a length of 30s
+                        return;
                     }
 
-                    if (start < 0)
-                    {
-                        start = song.Preview.Source == EDataSource.None ? length / 4f : song.Preview.StartTime;
-                    }
+                    length = length >= 1 ? length : 30;
+                    var start = preview.Position < 0 ? length / 4f : preview.Position;
 
                     if (start > length - 5f)
                     {
                         start = Math.Max(0f, Math.Min(length / 4f, length - 5f));
                     }
 
-                    if (start >= 0.5f)
+                    preview.Position = start >= 0.5f ? start - 0.5f : start;
+                    if (preview.Normalize)
                     {
-                        start -= 0.5f;
+                        var path = _PreviewPlayer.FilePath;
+                        var position = preview.Position;
+                        preview.Cancellation = new CancellationTokenSource();
+                        var token = preview.Cancellation.Token;
+                        preview.Gain = Task.Run(() => CSongLoudness.GetPreviewGain(path, position, token));
+                        return;
                     }
+                }
+                else if (!preview.Gain.IsCompleted)
+                {
+                    return;
+                }
 
-                    _PreviewPlayer.Position = start;
-                    Play();
-                });
+                _PreviewPlayer.SetGain(preview.Gain is { IsCompletedSuccessfully: true } gain ? gain.Result : 1f);
+                _PreviewPlayer.Position = preview.Position;
+                _CancelPreviewStart();
+                Play();
             }
+        }
 
-            _CurPlayer = _PreviewPlayer;
+        private static void _CancelPreviewStart()
+        {
+            var cancellation = _PreviewStart?.Cancellation;
+            _PreviewStart = null;
+            cancellation?.Cancel();
+            cancellation?.Dispose();
         }
 
         public static void StopPreview()
         {
-            if (!IsPlayingPreview)
+            lock (_PreviewLock)
             {
-                return;
-            }
-
-            Stop();
-            _CurPlayer = _BGPlayer;
-            if (_MusicSource != EBackgroundMusicSource.TR_CONFIG_NO_OWN_MUSIC)
-            {
-                var song = CSongs.GetSong(_PreviewPlayer.SongId);
-                if (song != null)
+                if (!IsPlayingPreview)
                 {
-                    _CurPlayer.Load(song);
-                    _CurPlayer.Position = _PreviewPlayer.Position;
+                    return;
                 }
-                else
-                {
-                    _CurPlayer.Stop();
-                }
-            }
 
-            CSound.SetGlobalVolume(CConfig.BackgroundMusicVolume);
+                Stop();
+                _CurPlayer = _BGPlayer;
+                if (_MusicSource != EBackgroundMusicSource.TR_CONFIG_NO_OWN_MUSIC)
+                {
+                    var song = CSongs.GetSong(_PreviewPlayer.SongId);
+                    if (song != null)
+                    {
+                        _CurPlayer.Load(song);
+                        _CurPlayer.Position = _PreviewPlayer.Position;
+                    }
+                    else
+                    {
+                        _CurPlayer.Stop();
+                    }
+                }
+
+                CSound.SetGlobalVolume(CConfig.BackgroundMusicVolume);
+            }
         }
 
         /// <summary>

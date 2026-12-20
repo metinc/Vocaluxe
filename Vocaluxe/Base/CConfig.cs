@@ -160,6 +160,8 @@ namespace Vocaluxe.Base
             public int PreviewMusicVolume;
             [XmlRanged(0, 100), DefaultValue(80)]
             public int GameMusicVolume;
+            [DefaultValue(EOffOn.TR_CONFIG_ON)]
+            public EOffOn NormalizeSongVolume;
             [XmlRanged(0, 100), DefaultValue(80)]
             public int SoundEffectVolume;
             [XmlRanged(0, 100), DefaultValue(50)]
@@ -618,6 +620,8 @@ namespace Vocaluxe.Base
                     return "Preview Volume from 0 to 100";
                 case "GameMusicVolume":
                     return "Game Volume from 0 to 100";
+                case "NormalizeSongVolume":
+                    return "Apply loudness normalization during gameplay and song previews";
                 case "SoundEffectVolume":
                     return "Sound Effect Volume from 0 to 100";
                 case "VocalsVolume":

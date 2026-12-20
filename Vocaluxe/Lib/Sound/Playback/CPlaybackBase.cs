@@ -153,7 +153,7 @@ namespace Vocaluxe.Lib.Sound.Playback
         //Factory method to get a stream instance
         protected abstract IAudioStream _CreateStream(int id, string media, bool loop, EAudioEffect effect = EAudioEffect.None);
 
-        public int Load(string medium, bool loop = false, bool prescan = false, EAudioEffect effect = EAudioEffect.None)
+        public int Load(string medium, bool loop = false, bool prescan = false, EAudioEffect effect = EAudioEffect.None, float gain = 1f)
         {
             if (!_Initialized)
             {
@@ -161,6 +161,7 @@ namespace Vocaluxe.Lib.Sound.Playback
             }
 
             var stream = _CreateStream(Interlocked.Increment(ref _NextId) - 1, medium, loop, effect);
+            stream.Gain = gain;
 
             if (stream.Open(prescan))
             {
@@ -289,6 +290,18 @@ namespace Vocaluxe.Lib.Sound.Playback
                 if (_StreamExists(streamId))
                 {
                     _Streams[_GetStreamIndex(streamId)].Loop = loop;
+                }
+            }
+        }
+
+        public void SetStreamGain(int streamId, float gain)
+        {
+            lock (_Streams)
+            {
+                var index = _GetStreamIndex(streamId);
+                if (index >= 0)
+                {
+                    _Streams[index].Gain = gain;
                 }
             }
         }

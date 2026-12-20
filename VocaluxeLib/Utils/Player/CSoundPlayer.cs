@@ -88,7 +88,7 @@ namespace VocaluxeLib.Utils.Player
         {
             Close();
 
-            _StreamId = CBase.Sound.Load(file, Loop, true);
+            _StreamId = _LoadStream(file);
             if (_StreamId < 0)
             {
                 return;
@@ -105,6 +105,8 @@ namespace VocaluxeLib.Utils.Player
                 Play();
             }
         }
+
+        protected virtual int _LoadStream(string file) => CBase.Sound.Load(file, Loop, true);
 
         /// <summary>
         ///     Starts or resumes the player

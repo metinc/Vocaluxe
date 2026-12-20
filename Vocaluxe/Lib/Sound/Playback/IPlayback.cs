@@ -36,7 +36,7 @@ namespace Vocaluxe.Lib.Sound.Playback
         void CloseAll();
 
         #region stream Handling
-        int Load(string medium, bool loop = false, bool prescan = false, EAudioEffect effekt = EAudioEffect.None);
+        int Load(string medium, bool loop = false, bool prescan = false, EAudioEffect effect = EAudioEffect.None, float gain = 1f);
         void Close(int streamId);
 
         void Play(int streamId);
@@ -50,6 +50,7 @@ namespace Vocaluxe.Lib.Sound.Playback
         /// <param name="streamId">Id of the stream (obtained by Load)</param>
         /// <param name="volume">Volume in percent</param>
         void SetStreamVolume(int streamId, int volume);
+        void SetStreamGain(int streamId, float gain);
 
         void SetLoop(int streamId, bool loop);
 

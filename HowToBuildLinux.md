@@ -16,6 +16,7 @@ For the game:
 
 * .NET 10 runtime and ASP.NET Core 10 runtime. A newer .NET runtime alone does not start Vocaluxe.
 * FFmpeg 8 (libavformat 62, libavcodec 62, libavutil 60, libswscale 9, libswresample 6)
+  with libavfilter 11 for song loudness normalization.
 * PortAudio. Vocaluxe needs it for the microphones.
 * GStreamer 1.0 with the base and good plugins, for the default playback. Add gst-libav for AAC (`.m4a`).
   `make` builds the glue library for gstreamer-sharp only if it finds the GStreamer development files.

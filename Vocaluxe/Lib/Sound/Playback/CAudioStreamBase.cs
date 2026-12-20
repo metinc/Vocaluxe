@@ -16,6 +16,7 @@
 #endregion
 
 using System;
+using System.Runtime.InteropServices;
 using VocaluxeLib;
 using VocaluxeLib.Log;
 
@@ -47,6 +48,8 @@ namespace Vocaluxe.Lib.Sound.Playback
 
         public virtual float Volume { get; set; }
         public virtual float VolumeMax { get; set; }
+        public virtual float Gain { get; set; } = 1f;
+        protected float PlaybackVolume => Volume * VolumeMax * Gain;
         public virtual float Length { get; protected set; }
         public abstract float Position { get; set; }
         public abstract bool IsPaused { get; set; }
@@ -129,5 +132,20 @@ namespace Vocaluxe.Lib.Sound.Playback
         public abstract bool Open(bool prescan);
         public abstract void Play();
         public abstract void Stop();
+
+        protected void _ApplyPlaybackVolume(Span<byte> buffer)
+        {
+            var volume = PlaybackVolume;
+            if (volume == 1f)
+            {
+                return;
+            }
+
+            var samples = MemoryMarshal.Cast<byte, short>(buffer);
+            for (var i = 0; i < samples.Length; i++)
+            {
+                samples[i] = (short)Math.Clamp(samples[i] * volume, short.MinValue, short.MaxValue);
+            }
+        }
     }
 }

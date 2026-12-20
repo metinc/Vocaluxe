@@ -16,6 +16,7 @@
 #endregion
 
 using System;
+using System.Threading;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -905,6 +906,44 @@ namespace Vocaluxe.Lib.Video.FFmpeg
                 }
 
                 return _Type == EFFmpegStreamType.Video ? _ConvertVideoFrame() : _ConvertAudioFrame();
+            }
+        }
+
+        public STrackLoudness? MeasureLoudness(double start = 0, double duration = double.PositiveInfinity, CancellationToken cancellationToken = default)
+        {
+            lock (_Lock)
+            {
+                if (_Type != EFFmpegStreamType.Audio || _CodecContext == null)
+                {
+                    return null;
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                if (start > 0 && !Seek(true, (long)(start * 1000)))
+                {
+                    return null;
+                }
+
+                using var meter = new CFFmpegLoudnessMeter();
+                while (duration > 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!_ReceiveFrame())
+                    {
+                        break;
+                    }
+
+                    var frameDuration = (double)_Frame->nb_samples / _Frame->sample_rate;
+                    if (Timecode + frameDuration <= start)
+                    {
+                        continue;
+                    }
+
+                    meter.AddFrame(_Frame);
+                    duration -= frameDuration;
+                }
+
+                return meter.Finish();
             }
         }
 
