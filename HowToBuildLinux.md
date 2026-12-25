@@ -15,8 +15,8 @@ For the build:
 For the game:
 
 * .NET 10 runtime and ASP.NET Core 10 runtime. A newer .NET runtime alone does not start Vocaluxe.
-* FFmpeg 8 (libavformat 62, libavcodec 62, libavutil 60, libswscale 9, libswresample 6)
-  with libavfilter 11 for song loudness normalization.
+* FFmpeg 8 or 9. Use the same major version for the build and at runtime.
+  Song loudness normalization also needs the matching libavfilter.
 * PortAudio. Vocaluxe needs it for the microphones.
 * GStreamer 1.0 with the base and good plugins, for the default playback. Add gst-libav for AAC (`.m4a`).
   `make` builds the glue library for gstreamer-sharp only if it finds the GStreamer development files.
@@ -43,13 +43,20 @@ Output/Vocaluxe
 results of the party modes. You can start `Output/Vocaluxe` from any folder.
 From the checkout, `./vocaluxe` also launches the build.
 
+`make` checks the libavformat version with `pkg-config`, falling back to `ffmpeg -version`.
+It selects FFmpeg 9 for libavformat 63 and defaults to FFmpeg 8 (libavformat 62) otherwise.
+If both versions are installed, you can select one explicitly with `make FFMPEG_MAJOR=9` or
+`make FFMPEG_MAJOR=8`. Rebuild after switching major versions.
+Direct `dotnet build` and `dotnet test` commands default to FFmpeg 8. Pass `-p:FFmpegMajor=9`
+to both for FFmpeg 9. The Flatpak uses FFmpeg 8.
+
 ```bash
 Output/Vocaluxe --songfolder "/path/to/your songs"
 ```
 
 Run `make test` to build and run the test suite. The recording checks use generated stereo tones at
 16, 32, 44.1, 48 and 96 kHz to verify sample-rate conversion, continuity, volume and pitch. The decoding
-checks use FFmpeg 8 and the `ffmpeg` command to generate media fixtures.
+checks use the selected FFmpeg libraries and the `ffmpeg` command to generate media fixtures.
 
 ## Install
 

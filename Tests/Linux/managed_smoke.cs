@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using FFmpeg.AutoGen.Abstractions;
 using NUnit.Framework;
 using Vocaluxe.Base;
 using Vocaluxe.Lib.Sound.Playback.Decoder;
@@ -38,9 +39,10 @@ public sealed class LinuxSmoke
     [TestCase("mp4", "aac")]
     public void DecodeAndSeek(string extension, string codec)
     {
-        if (!NativeLibrary.TryLoad("libavformat.so.62", out var library))
+        var avformat = $"libavformat.so.{ffmpeg.LIBAVFORMAT_VERSION_MAJOR}";
+        if (!NativeLibrary.TryLoad(avformat, out var library))
         {
-            Assert.Ignore("FFmpeg 8 libraries are required for the Linux decoder smoke tests.");
+            Assert.Ignore($"{avformat} is required for the Linux decoder smoke tests.");
         }
         NativeLibrary.Free(library);
 
@@ -98,11 +100,18 @@ public sealed class LinuxSmoke
 
             if (extension == "mp4")
             {
-                using var video = new CFFmpegDecoder(EFFmpegStreamType.Video);
-                Assert.That(video.Open(path), Is.True);
-                Assert.That(video.Width, Is.EqualTo(160));
-                Assert.That(video.Height, Is.EqualTo(90));
-                Assert.That(video.GetFrame(), Is.True);
+                // Exercise both the swscale conversion and the planar YUV path used by the renderer.
+                foreach (var yuv in new[] { false, true })
+                {
+                    using var video = new CFFmpegDecoder(EFFmpegStreamType.Video) { OutputYuv = yuv };
+                    Assert.That(video.Open(path), Is.True);
+                    Assert.That(video.Width, Is.EqualTo(160));
+                    Assert.That(video.Height, Is.EqualTo(90));
+                    Assert.That(video.GetFrame(), Is.True);
+                    Assert.That(video.BufferSize, Is.EqualTo(yuv ? 160 * 90 * 3 / 2 : 160 * 90 * 4));
+                    Assert.That(video.SeekToFrame(1000), Is.True);
+                    Assert.That(video.Timecode, Is.EqualTo(1).Within(.04));
+                }
             }
         }
         finally

@@ -70,7 +70,7 @@ modules:
       - make -C PitchTracker clean
       - make -C GstreamerSharpGlue clean
       - find . -path ./.git -prune -o -type d -name obj -prune -exec rm -rf {} +
-      - make
+      - make FFMPEG_MAJOR=8
       - make install INSTALLPATH=/app/lib/vocaluxe
       # Copy the .NET runtime and the ASP.NET Core runtime to /app/lib/dotnet. Do this after the build: the script also
       # adds /app/bin/dotnet without the SDK, and /app/bin comes before the SDK in PATH.

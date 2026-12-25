@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using FFmpeg.AutoGen.Abstractions;
 using NUnit.Framework;
 using Vocaluxe.Lib.Sound.Playback;
 using Vocaluxe.Lib.Video.FFmpeg;
@@ -86,9 +87,10 @@ namespace Tests.Sound
 
         private static void _RequireFFmpeg()
         {
-            if (!NativeLibrary.TryLoad("libavfilter.so.11", out var library))
+            var avfilter = $"libavfilter.so.{ffmpeg.LIBAVFILTER_VERSION_MAJOR}";
+            if (!NativeLibrary.TryLoad(avfilter, out var library))
             {
-                Assert.Ignore("The loudness integration test needs the FFmpeg 8 filter library.");
+                Assert.Ignore($"The loudness integration test needs {avfilter}.");
             }
 
             NativeLibrary.Free(library);

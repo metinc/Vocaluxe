@@ -13,6 +13,10 @@
     <IsWindowsConfig>$(Configuration.EndsWith('Win'))</IsWindowsConfig>
     <IsLinuxConfig>$(Configuration.EndsWith('Linux'))</IsLinuxConfig>
     <IsMacConfig>$(Configuration.EndsWith('Mac'))</IsMacConfig>
+    <!-- AutoGen maps native structs, so both packages must target the same FFmpeg ABI. -->
+    <FFmpegMajor Condition="'$(FFmpegMajor)' == ''">8</FFmpegMajor>
+    <FFmpegAutoGenVersion Condition="'$(FFmpegMajor)' == '8'">8.1.0</FFmpegAutoGenVersion>
+    <FFmpegAutoGenVersion Condition="'$(FFmpegMajor)' == '9'">9.0.1.1</FFmpegAutoGenVersion>
     <!-- The restore downloads the runtime packs of each of these runtimes, in the version of the SDK.
          The Linux build uses only RuntimeIdentifier linux-x64 and needs no runtime pack. Without the list, the offline
          build of the Flatpak (Flatpak/nuget-sources.json) does not depend on the SDK version. -->
@@ -42,9 +46,14 @@
     <Compile Remove="Lib\Draw\CDirect3D.cs;Lib\Sound\Record\NAudio\CNAudioRecord.cs" Condition="'$(IsWindowsConfig)' != 'true'" />
   </ItemGroup>
 
+  <Target Name="ValidateFFmpegMajor" BeforeTargets="PrepareForBuild;CollectPackageReferences">
+    <Error Condition="'$(FFmpegMajor)' != '8' And '$(FFmpegMajor)' != '9'" Text="FFmpegMajor must be 8 or 9." />
+    <Error Condition="'$(FFmpegMajor)' == '9' And '$(IsLinuxConfig)' != 'true'" Text="FFmpeg 9 requires a Linux configuration. Windows and macOS bundle FFmpeg 8." />
+  </Target>
+
   <ItemGroup>
-    <PackageReference Include="FFmpeg.AutoGen.Abstractions" Version="8.1.0" />
-    <PackageReference Include="FFmpeg.AutoGen.Bindings.DynamicallyLoaded" Version="8.1.0" />
+    <PackageReference Include="FFmpeg.AutoGen.Abstractions" Version="$(FFmpegAutoGenVersion)" />
+    <PackageReference Include="FFmpeg.AutoGen.Bindings.DynamicallyLoaded" Version="$(FFmpegAutoGenVersion)" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />

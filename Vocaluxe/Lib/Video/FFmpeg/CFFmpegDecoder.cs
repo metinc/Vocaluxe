@@ -207,7 +207,9 @@ namespace Vocaluxe.Lib.Video.FFmpeg
                 "/opt/homebrew/opt/ffmpeg@8/lib",
                 "/usr/local/opt/ffmpeg@8/lib"
             };
-            var library = OperatingSystem.IsMacOS() ? "libavutil.60.dylib" : "libavutil.so.60";
+            var library = OperatingSystem.IsMacOS()
+                              ? $"libavutil.{ffmpeg.LIBAVUTIL_VERSION_MAJOR}.dylib"
+                              : $"libavutil.so.{ffmpeg.LIBAVUTIL_VERSION_MAJOR}";
             return candidates.FirstOrDefault(c => File.Exists(Path.Combine(c, library))) ?? "";
         }
 
