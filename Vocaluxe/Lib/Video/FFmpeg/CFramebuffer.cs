@@ -44,29 +44,35 @@ namespace Vocaluxe.Lib.Video.FFmpeg
         }
 
         private readonly CFrame[] _Frames;
-        private int _DataSize;
-        private int _Last;
-        private int _First;
+        private readonly int _DataSize;
+        // Publish the frame data before advancing the write index, and finish
+        // reading a frame before making its slot available to the decoder.
+        private volatile int _Last;
+        private volatile int _First;
         private int _Next;
         private bool _Initialized;
 
         public int Size { get; }
 
-        // Constructs a framebuffer with max. size frames
-        public CFramebuffer(int size)
+        public CFramebuffer(double framesPerSecond, int dataSize)
         {
-            Size = size;
-            _Frames = new CFrame[size];
+            // Aim for 600 ms of video. One slot stays empty to distinguish full
+            // from empty. Limit growth for large frames and unusual frame rates.
+            const int minSlots = 10;
+            const int budget = 64 * 1024 * 1024;
+            var rate = double.IsFinite(framesPerSecond) ? Math.Clamp(framesPerSecond, 0, 60) : 0;
+            var slots = 1 + (int)Math.Ceiling(rate * 0.6);
+            Size = Math.Max(minSlots, Math.Min(slots, budget / dataSize));
+            _Frames = new CFrame[Size];
+            _DataSize = dataSize;
         }
 
-        // Initializes the framebuffer with the size of each frame
-        // MUST be called before all others
-        public void Init(int dataSize)
+        // Allocate the pixel buffers on the decoder thread.
+        public void Init()
         {
-            _DataSize = dataSize;
             for (var i = 0; i < Size; i++)
             {
-                _Frames[i] = new CFrame(this, i, dataSize);
+                _Frames[i] = new CFrame(this, i, _DataSize);
             }
 
             _Initialized = true;

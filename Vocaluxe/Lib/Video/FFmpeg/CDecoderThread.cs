@@ -37,7 +37,7 @@ namespace Vocaluxe.Lib.Video.FFmpeg
 
         private CFFmpegDecoder _Decoder;
 
-        private readonly CFramebuffer _Framebuffer;
+        private CFramebuffer _Framebuffer;
         private float _LastDecodedTime; // time of last decoded frame
         private float _LastShownTime = -1f; // time if the last shown frame in s IMPORTANT: Write only in context of reader
         // time of last requested frame aka current should-be position (_LastDecodedTime should be >=_RequestTime)
@@ -46,29 +46,20 @@ namespace Vocaluxe.Lib.Video.FFmpeg
         private bool _Paused;
 
         private String _FileName;
-        private float _FrameDuration; // frame time in s
+        private float _FrameDuration = 0.02f; // frame time in s until the stream rate is known
         private int _Width;
         private int _Height;
 
-        private bool _RequestSkip;
-        private bool _Terminated;
+        private volatile bool _RequestSkip;
+        private volatile bool _Terminated;
         private bool _FrameAvailable;
-        private bool _NoMoreFrames;
+        private volatile bool _NoMoreFrames;
         private readonly AutoResetEvent _EvWakeUp = new AutoResetEvent(false);
-        private readonly AutoResetEvent _EvNoMoreFrames = new AutoResetEvent(false);
-        private bool _IsSleeping;
-        private int _WaitCount;
         private bool _DropSeekEnabled = true; // Used to fallback to frame skipping if seek is failing once on this file
 
         public float Length { get; private set; }
         public float LoopLength { get; private set; }
         public bool Loop { get; set; }
-
-        public CDecoderThread()
-        {
-            _Framebuffer = new CFramebuffer(10);
-            _FrameDuration = 0.02f; // Set a reasonable standard till correct value is set
-        }
 
         //Open the file and get the length.
         public bool LoadFile(String fileName)
@@ -87,10 +78,11 @@ namespace Vocaluxe.Lib.Video.FFmpeg
 
                 Length = _Decoder.Length;
                 LoopLength = Length;
-                var ok = opened && Length > 0.001f;
+                var ok = opened && Length > 0.001f && _Decoder.BufferSize > 0;
                 _DropSeekEnabled = true;
                 if (ok)
                 {
+                    _Framebuffer = new CFramebuffer(_Decoder.FramesPerSecond, _Decoder.BufferSize);
                     return true;
                 }
 
@@ -127,7 +119,6 @@ namespace Vocaluxe.Lib.Video.FFmpeg
         {
             _Terminated = true;
             _EvWakeUp.Set();
-            _EvNoMoreFrames.Set();
         }
 
         public void Pause()
@@ -167,7 +158,7 @@ namespace Vocaluxe.Lib.Video.FFmpeg
                 _RequestSkip = true;
             }
 
-            _EvNoMoreFrames.Set();
+            _EvWakeUp.Set();
         }
 
         private CFramebuffer.CFrame _FindFrame(float now)
@@ -250,12 +241,13 @@ namespace Vocaluxe.Lib.Video.FFmpeg
                         CDraw.UpdateTexture(frame, _Width, _Height, curFrame.Data);
                     }
 
+                    time = curFrame.Time;
                     if (!_Paused)
                     {
                         curFrame.SetRead();
+                        _EvWakeUp.Set();
                     }
 
-                    time = curFrame.Time;
                     _LastShownTime = time;
                     result = frame != null;
                 }
@@ -263,15 +255,9 @@ namespace Vocaluxe.Lib.Video.FFmpeg
                 {
                     result = false;
                 }
-
-                if (_IsSleeping)
-                {
-                    _IsSleeping = false;
-                    _EvWakeUp.Set();
-                }
             }
 
-            finished = _NoMoreFrames && _Framebuffer.IsEmpty();
+            finished = !_RequestSkip && _NoMoreFrames && _Framebuffer.IsEmpty();
 
             return result;
         }
@@ -330,7 +316,7 @@ namespace Vocaluxe.Lib.Video.FFmpeg
                 _FrameDuration = 1f / (float)_Decoder.FramesPerSecond;
             }
 
-            _Framebuffer.Init(_Decoder.BufferSize);
+            _Framebuffer.Init();
             _FrameAvailable = false;
             return true;
         }
@@ -521,15 +507,18 @@ namespace Vocaluxe.Lib.Video.FFmpeg
 
             while (!_Terminated)
             {
-                if (_NoMoreFrames)
+                // Refill as soon as the renderer releases a slot. The event also
+                // wakes a full or exhausted decoder on seek and shutdown.
+                if (!_RequestSkip && (_NoMoreFrames || _Framebuffer.IsFull()))
                 {
-                    _EvNoMoreFrames.WaitOne();
+                    _EvWakeUp.WaitOne();
+                    continue;
                 }
 
                 if (_RequestSkip)
                 {
-                    _RequestSkip = false;
                     _NoMoreFrames = false;
+                    _RequestSkip = false;
                     _Skip();
                 }
 
@@ -538,37 +527,15 @@ namespace Vocaluxe.Lib.Video.FFmpeg
                     _Decode();
                 }
 
-                //Bail out if we want to skip
-                if (!_RequestSkip && _FrameAvailable)
+                if (!_RequestSkip && _FrameAvailable && _CopyDecodedFrameToBuffer())
                 {
-                    if (!_Framebuffer.IsFull())
+                    // Skip may have cleared the queue during decoding or copying.
+                    lock (_BufferMutex)
                     {
-                        if (_CopyDecodedFrameToBuffer())
+                        if (!_RequestSkip)
                         {
-                            //Do not write to buffer if we want to skip. So check and write have to be done atomicly
-                            lock (_BufferMutex)
-                            {
-                                if (_RequestSkip)
-                                {
-                                    continue; //Frame is invalid if we want to skip
-                                }
-
-                                _Framebuffer.SetWritten();
-                            }
+                            _Framebuffer.SetWritten();
                         }
-
-                        _WaitCount = 0;
-                        Thread.Sleep(5); //Sleep for a bit to give other threads an opportunity to run
-                    }
-                    else if (_WaitCount > 3)
-                    {
-                        _IsSleeping = true;
-                        _EvWakeUp.WaitOne();
-                    }
-                    else
-                    {
-                        Thread.Sleep((int)(_Framebuffer.Size * _FrameDuration * 1000 / 2));
-                        _WaitCount++;
                     }
                 }
             }

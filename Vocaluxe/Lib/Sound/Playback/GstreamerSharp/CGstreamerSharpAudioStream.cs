@@ -106,9 +106,11 @@ namespace Vocaluxe.Lib.Sound.Playback.GstreamerSharp
             }
             set
             {
-                if (_Element != null)
+                if (_Element != null && _Element.SeekSimple(Format.Time, SeekFlags.Accurate | SeekFlags.Flush, (long)(value * Constants.SECOND)))
                 {
-                    _Element.SeekSimple(Format.Time, SeekFlags.Accurate | SeekFlags.Flush, (long)(value * Constants.SECOND));
+                    // While the seek is pending, Position supplies the video clock
+                    // from this cache. Returning the previous time would undo the seek.
+                    _Position = value;
                 }
             }
         }

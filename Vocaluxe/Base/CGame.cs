@@ -267,6 +267,12 @@ namespace Vocaluxe.Base
 
             for (var p = 0; p < _NumPlayers; p++)
             {
+                // A seek can evaluate many beats at once. The song data is constant
+                // for this player throughout the update.
+                var voice = song.Notes.GetVoice(Players[p].VoiceNr);
+                var lines = voice.Lines;
+                int? voicePoints = null;
+                int? scoringLines = null;
                 for (var beat = _LastEvalBeat + 1; beat <= RecordedBeat; beat++)
                 {
                     if ((_SongQueue.GetCurrentGameMode() == EGameMode.TR_GAMEMODE_MEDLEY && song.Medley.EndBeat == beat) ||
@@ -275,8 +281,7 @@ namespace Vocaluxe.Base
                         Players[p].SongFinished = true;
                     }
 
-                    var lines = song.Notes.GetVoice(Players[p].VoiceNr).Lines;
-                    var line = song.Notes.GetVoice(Players[p].VoiceNr).FindPreviousLine(beat);
+                    var line = voice.FindPreviousLine(beat);
                     if (line < 0 || lines[line].EndBeat < beat)
                     {
                         continue;
@@ -366,7 +371,7 @@ namespace Vocaluxe.Base
                             // valid
                             //CRecord.RecordSetTone(p, Tone);
                             var points = (CSettings.MaxScore - CSettings.LinebonusScore) * (double)notes[note].PointsForBeat /
-                                         song.Notes.GetVoice(Players[p].VoiceNr).Points;
+                                         (voicePoints ??= voice.Points);
                             if (notes[note].Type == ENoteType.Golden || notes[note].Type == ENoteType.RapGolden)
                             {
                                 Players[p].PointsGoldenNotes += points;
@@ -419,9 +424,14 @@ namespace Vocaluxe.Base
                     }
 
                     // Check if line ended
-                    var numLinesWithPoints = song.Notes.GetNumLinesWithPoints(Players[p].VoiceNr);
-                    if (beat == lines[line].LastNoteBeat && lines[line].Points > 0 && numLinesWithPoints > 0)
+                    if (beat == lines[line].LastNoteBeat && lines[line].Points > 0)
                     {
+                        var numLinesWithPoints = scoringLines ??= voice.NumLinesWithPoints;
+                        if (numLinesWithPoints == 0)
+                        {
+                            continue;
+                        }
+
                         // Line Bonus
                         var factor = Players[p].SungLines[line].Points / (double)lines[line].Points;
                         if (factor <= 0.4)
