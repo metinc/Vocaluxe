@@ -15,7 +15,9 @@
 // along with Vocaluxe. If not, see <http://www.gnu.org/licenses/>.
 #endregion
 
+using System;
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 
 namespace Vocaluxe.Lib.Sound.Record
 {
@@ -27,6 +29,31 @@ namespace Vocaluxe.Lib.Sound.Record
 
         public readonly int Channels;
         public int[] PlayerChannel;
+
+        // ALSA includes both a persistent serial and a transient card number in names
+        // such as "USBMIC Serial# 1234: Audio (hw:2,0)". Keep the PCM subdevice.
+        internal static string SerialDriver(string name)
+        {
+            if (name == null || !name.Contains(" Serial# ", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var match = Regex.Match(name, @"^(.+ Serial# [^:]+): .*\(hw:\d+,(\d+)\)$");
+            return match.Success ? $"alsa:{match.Groups[1].Value}:{match.Groups[2].Value}" : null;
+        }
+
+        public static CRecordDevice FromPortAudio(int id, string name, int channels)
+        {
+            return new CRecordDevice(id, name, SerialDriver(name) ?? name + id, channels);
+        }
+
+        public bool Matches(SMicConfig mic)
+        {
+            return Driver.StartsWith("alsa:", StringComparison.Ordinal)
+                       ? Driver == mic.DeviceKey.Driver
+                       : Name == mic.DeviceName && Driver == mic.DeviceDriver;
+        }
 
         public CRecordDevice(int id, string name, string driver, int channels)
         {
@@ -43,6 +70,25 @@ namespace Vocaluxe.Lib.Sound.Record
         public string DeviceName;
         public string DeviceDriver;
         public int Channel;
+
+        // Older PortAudio configurations used the full name followed by the device index.
+        // Derive the same key without rewriting the saved entry on startup.
+        public (string Name, string Driver) DeviceKey
+        {
+            get
+            {
+                var serial = DeviceDriver?.StartsWith("alsa:", StringComparison.Ordinal) == true
+                                 ? DeviceDriver : CRecordDevice.SerialDriver(DeviceName);
+                return serial == null ? (DeviceName, DeviceDriver) : (null, serial);
+            }
+        }
+
+        public SMicConfig(CRecordDevice device, int channel)
+        {
+            DeviceName = device.Name;
+            DeviceDriver = device.Driver;
+            Channel = channel;
+        }
 
         // ReSharper disable UnusedParameter.Local
         public SMicConfig(int dummy)

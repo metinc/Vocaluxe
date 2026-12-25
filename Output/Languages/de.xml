@@ -337,6 +337,7 @@
   <string name="TR_SCREENORECORD_MIC_DELAY">Mikrofonverzögerung</string>
   <string name="TR_SCREENORECORD_MIC_WARNING">Warnung: Mindestens einem Spieler sind zwei Mikrofone zugeordnet!</string>
   <string name="TR_SCREENORECORD_CHANNEL_WARNING">Warnung: Mehrere Spieler sind demselben Kanal zugewiesen, es wird nur einer verwendet.</string>
+  <string name="TR_SCREENORECORD_DISCONNECTED">Nicht verbunden</string>
   <string name="TR_SCREENORECORD_NO_MIC_WARNING">Warnung: Kein Mikrofon gefunden.</string>
   <string name="TR_SCREENORECORD_BUTTON_DELAYTEST">Verzögerungstest</string>
   <string name="TR_SCREENOSOUND_OPTIONS">Soundeinstellungen</string>

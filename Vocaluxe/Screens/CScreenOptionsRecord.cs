@@ -15,8 +15,9 @@
 // along with Vocaluxe. If not, see <http://www.gnu.org/licenses/>.
 #endregion
 
+using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Linq;
 using Vocaluxe.Base;
 using Vocaluxe.Lib.Sound.Record;
 using VocaluxeLib;
@@ -62,7 +63,9 @@ namespace Vocaluxe.Screens
             { "StaticEnergyPlayer1", "StaticEnergyPlayer2", "StaticEnergyPlayer3", "StaticEnergyPlayer4", "StaticEnergyPlayer5", "StaticEnergyPlayer6" };
         private float[] _ChannelEnergy;
 
-        private ReadOnlyCollection<CRecordDevice> _Devices;
+        private IReadOnlyList<CRecordDevice> _Devices;
+        private List<SMicConfig> _MissingDevices;
+        private bool _Connected => _DeviceNr >= 0 && _DeviceNr < _Devices.Count;
         private int _DeviceNr;
 
         private readonly CDelayTest _DelayTest = new CDelayTest(6);
@@ -139,14 +142,12 @@ namespace Vocaluxe.Screens
                 {
                     case Keys.Escape:
                     case Keys.Back:
-                        _SaveMicConfig();
                         CGraphics.FadeTo(EScreen.Main);
                         _LeaveScreen();
                         break;
 
                     case Keys.S:
                         CParty.SetNormalGameMode();
-                        _SaveMicConfig();
                         CGraphics.FadeTo(EScreen.Song);
                         _LeaveScreen();
                         break;
@@ -154,7 +155,6 @@ namespace Vocaluxe.Screens
                     case Keys.Enter:
                         if (_Buttons[_ButtonExit].Selected)
                         {
-                            _SaveMicConfig();
                             CGraphics.FadeTo(EScreen.Main);
                             _LeaveScreen();
                         }
@@ -194,7 +194,6 @@ namespace Vocaluxe.Screens
 
             if (mouseEvent.RB)
             {
-                _SaveMicConfig();
                 CGraphics.FadeTo(EScreen.Main);
                 _LeaveScreen();
             }
@@ -205,7 +204,6 @@ namespace Vocaluxe.Screens
 
                 if (_Buttons[_ButtonExit].Selected)
                 {
-                    _SaveMicConfig();
                     CGraphics.FadeTo(EScreen.Main);
                     _LeaveScreen();
                 }
@@ -290,34 +288,17 @@ namespace Vocaluxe.Screens
         {
             base.OnShow();
 
-            _SelectSlides[_SelectSlideRecordDevices].Clear();
-
             for (var i = 0; i < _ChannelEnergy.Length; i++)
             {
                 _ChannelEnergy[i] = 0f;
             }
 
-            _DeviceNr = -1;
-
             _Devices = CRecord.GetDevices();
-            if (_Devices != null)
+            _UpdateDevices(selectFirstPlayer: true);
+            _UpdateChannels();
+            if (_Devices.Count > 0)
             {
-                _DeviceNr = 0;
-                _GetFirstConfiguredRecordDevice(ref _DeviceNr);
-
-                foreach (var device in _Devices)
-                {
-                    _SelectSlides[_SelectSlideRecordDevices].AddValue(device.Name);
-                }
-
-                _SelectSlides[_SelectSlideRecordDevices].Selection = _DeviceNr;
-
-                _UpdateChannels();
-            }
-
-            for (var p = 0; p < CSettings.MaxNumPlayer; ++p)
-            {
-                _SelectSlides[_SelectSlideRecordPlayer[p]].Visible = _Devices != null;
+                CRecord.Start();
             }
 
             _Statics[_StaticWarning].Visible = false;
@@ -358,7 +339,8 @@ namespace Vocaluxe.Screens
         {
             base.OnClose();
             CRecord.Stop();
-
+            // Discard any unresolved conflicts in the live preview.
+            CMicAssignments.Restore(_Devices, CConfig.Config.Record.MicConfig);
             _DelayTest.Reset();
         }
 
@@ -373,69 +355,92 @@ namespace Vocaluxe.Screens
 
         private void _SaveDelayConfig()
         {
-            CConfig.Config.Record.MicDelay = _SelectSlides[_SelectSlideDelay].Selection * 20;
-            CConfig.SaveConfig();
+            var delay = _SelectSlides[_SelectSlideDelay].Selection * 20;
+            if (CConfig.Config.Record.MicDelay != delay)
+            {
+                CConfig.Config.Record.MicDelay = delay;
+                CConfig.SaveConfig();
+            }
         }
 
-        private void _SaveMicConfig()
+        private void _UpdateDevices(bool selectFirstPlayer = false)
         {
-            if (_Devices == null)
+            var slide = _SelectSlides[_SelectSlideRecordDevices];
+            slide.Clear();
+            if (selectFirstPlayer)
             {
+                _DeviceNr = 0;
+            }
+
+            for (var i = 0; i < _Devices.Count; i++)
+            {
+                slide.AddValue(_Devices[i].Name);
+                if (selectFirstPlayer && _Devices[i].PlayerChannel.Contains(1))
+                {
+                    _DeviceNr = i;
+                }
+            }
+
+            // Offline entries are for display only. Never pass them to the recording backend.
+            var saved = CConfig.Config.Record.MicConfig;
+            _MissingDevices = CMicAssignments.Missing(_Devices, saved);
+            for (var i = 0; i < _MissingDevices.Count; i++)
+            {
+                var mic = _MissingDevices[i];
+                slide.AddValue(CLanguage.Translate("TR_SCREENORECORD_DISCONNECTED") + " – " + mic.DeviceName);
+                if (selectFirstPlayer && saved[0].Channel > 0 && mic.DeviceKey == saved[0].DeviceKey)
+                {
+                    _DeviceNr = _Devices.Count + i;
+                }
+            }
+
+            if (_Devices.Count + _MissingDevices.Count == 0)
+            {
+                _DeviceNr = -1;
                 return;
             }
 
-            CRecord.Stop();
-            _SetMicConfig();
-
-            if (_CheckMicConfig())
-            {
-                for (var p = 0; p < CConfig.Config.Record.MicConfig.Length; p++)
-                {
-                    CConfig.Config.Record.MicConfig[p].Channel = 0;
-                }
-
-                foreach (var device in _Devices)
-                {
-                    for (var ch = 0; ch < (uint)device.Channels; ++ch)
-                    {
-                        if (device.PlayerChannel[ch] > 0)
-                        {
-                            CConfig.Config.Record.MicConfig[device.PlayerChannel[ch] - 1].Channel = ch + 1;
-                            CConfig.Config.Record.MicConfig[device.PlayerChannel[ch] - 1].DeviceName = device.Name;
-                            CConfig.Config.Record.MicConfig[device.PlayerChannel[ch] - 1].DeviceDriver = device.Driver;
-                        }
-                    }
-                }
-
-                CConfig.SaveConfig();
-            }
-
-            CRecord.Start();
+            slide.Selection = _DeviceNr;
         }
 
-        private void _SetMicConfig()
+        private void _ApplyChannelEdit()
         {
-            if (_DeviceNr < 0)
+            if (!_Connected || _HasChannelConflict())
             {
                 return;
             }
 
             var device = _Devices[_DeviceNr];
-
-            for (var ch = 0; ch < device.Channels; ++ch)
-            {
-                device.PlayerChannel[ch] = 0;
-            }
-
+            var players = new int[device.Channels];
             for (var p = 0; p < CSettings.MaxNumPlayer; ++p)
             {
-                var ch = _SelectSlides[_SelectSlideRecordPlayer[p]].Selection;
-
-                if (ch > 0)
+                var channel = _SelectSlides[_SelectSlideRecordPlayer[p]].Selection;
+                if (channel > 0)
                 {
-                    device.PlayerChannel[ch - 1] = p + 1;
+                    players[channel - 1] = p + 1;
                 }
             }
+
+            if (device.PlayerChannel.SequenceEqual(players))
+            {
+                return;
+            }
+
+            CRecord.Stop();
+            device.PlayerChannel = players;
+            if (!_CheckMicConfig())
+            {
+                // Wait for the duplicate player assignment to be resolved before opening both inputs.
+                return;
+            }
+
+            if (CMicAssignments.SaveChanges(_Devices, ref CConfig.Config.Record))
+            {
+                CConfig.SaveConfig();
+                _UpdateDevices();
+            }
+
+            CRecord.Start();
         }
 
         private void _SelectSlideAction()
@@ -449,7 +454,7 @@ namespace Vocaluxe.Screens
             {
                 if (_SelectSlides[_SelectSlideRecordPlayer[i]].Selected)
                 {
-                    _SetMicConfig();
+                    _ApplyChannelEdit();
                 }
             }
 
@@ -461,44 +466,39 @@ namespace Vocaluxe.Screens
 
         private void _UpdateChannels()
         {
-            var max = _Devices[_DeviceNr].Channels + 1;
-
             for (var p = 0; p < CSettings.MaxNumPlayer; ++p)
             {
-                _SelectSlides[_SelectSlideRecordPlayer[p]].Clear();
-                _SelectSlides[_SelectSlideRecordPlayer[p]].NumVisible = max;
-                _SelectSlides[_SelectSlideRecordPlayer[p]].AddValue(CLanguage.Translate("TR_CONFIG_OFF"));
-            }
-
-            for (var i = 1; i <= _Devices[_DeviceNr].Channels; ++i)
-            {
-                for (var p = 0; p < CSettings.MaxNumPlayer; ++p)
+                var slide = _SelectSlides[_SelectSlideRecordPlayer[p]];
+                slide.Clear();
+                slide.Visible = _DeviceNr >= 0;
+                slide.Enabled = _Connected;
+                var off = CLanguage.Translate("TR_CONFIG_OFF");
+                if (_Connected)
                 {
-                    _SelectSlides[_SelectSlideRecordPlayer[p]].AddValue(i.ToString());
-                }
+                    var device = _Devices[_DeviceNr];
+                    slide.NumVisible = device.Channels + 1;
+                    slide.AddValue(off);
+                    for (var channel = 1; channel <= device.Channels; channel++)
+                    {
+                        slide.AddValue(channel.ToString());
+                    }
 
-                var pc = _Devices[_DeviceNr].PlayerChannel[i - 1];
-                if (pc > 0)
+                    slide.Selection = Array.IndexOf(device.PlayerChannel, p + 1) + 1;
+                }
+                else if (_DeviceNr >= 0)
                 {
-                    _SelectSlides[_SelectSlideRecordPlayer[pc - 1]].Selection = i;
+                    var missing = _MissingDevices[_DeviceNr - _Devices.Count];
+                    var saved = CConfig.Config.Record.MicConfig[p];
+                    slide.NumVisible = 1;
+                    slide.AddValue(saved.Channel > 0 && saved.DeviceKey == missing.DeviceKey
+                                       ? saved.Channel.ToString() : off);
                 }
             }
-
-            _SaveMicConfig();
         }
 
         private bool _CheckMicConfig()
         {
             var isSet = new bool[CSettings.MaxNumPlayer];
-            for (var i = 0; i < CSettings.MaxNumPlayer; i++)
-            {
-                isSet[i] = false;
-            }
-
-            if (_Devices == null)
-            {
-                return true;
-            }
 
             foreach (var device in _Devices)
             {
@@ -521,7 +521,7 @@ namespace Vocaluxe.Screens
 
         private string _GetWarning()
         {
-            if (_Devices == null)
+            if (_DeviceNr < 0)
             {
                 return "TR_SCREENORECORD_NO_MIC_WARNING";
             }
@@ -531,51 +531,28 @@ namespace Vocaluxe.Screens
                 return "TR_SCREENORECORD_MIC_WARNING";
             }
 
+            return _HasChannelConflict() ? "TR_SCREENORECORD_CHANNEL_WARNING" : null;
+        }
+
+        private bool _HasChannelConflict()
+        {
             var usedChannels = new HashSet<int>();
             foreach (var selectSlide in _SelectSlideRecordPlayer)
             {
                 var channel = _SelectSlides[selectSlide].Selection;
                 if (channel > 0 && !usedChannels.Add(channel))
                 {
-                    return "TR_SCREENORECORD_CHANNEL_WARNING";
+                    return true;
                 }
             }
 
-            return null;
+            return false;
         }
 
         private void _TestDelay()
         {
-            _SaveMicConfig();
             _DelayTest.Reset();
             _DelayTest.Start(new int[] { 0, 1, 2, 3, 4, 5 });
-        }
-
-        private void _GetFirstConfiguredRecordDevice(ref int device)
-        {
-            if (_Devices == null)
-            {
-                return;
-            }
-
-            if (CConfig.Config.Record.MicConfig == null)
-            {
-                return;
-            }
-
-            if (CConfig.Config.Record.MicConfig[0].Channel <= 0)
-            {
-                return;
-            }
-
-            for (var i = 0; i < _Devices.Count; i++)
-            {
-                if (_Devices[i].Name == CConfig.Config.Record.MicConfig[0].DeviceName && _Devices[i].Driver == CConfig.Config.Record.MicConfig[0].DeviceDriver)
-                {
-                    device = i;
-                    return;
-                }
-            }
         }
 
         private void _LeaveScreen()
@@ -589,7 +566,6 @@ namespace Vocaluxe.Screens
 
         protected override void _SaveOptions()
         {
-            _SaveMicConfig();
             _LeaveScreen();
         }
     }

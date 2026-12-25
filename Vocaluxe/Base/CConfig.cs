@@ -236,6 +236,8 @@ namespace Vocaluxe.Base
         public struct SConfigRecord
         {
             public SMicConfig[] MicConfig;
+            [DefaultValue(false)]
+            public bool MicsManuallyConfigured;
             [DefaultValue(200)]
             public int MicDelay; //[ms]
         }
@@ -719,11 +721,6 @@ namespace Vocaluxe.Base
         public static bool IsMicConfig(int player = 0)
         {
             var devices = CRecord.GetDevices();
-            if (devices == null)
-            {
-                return false;
-            }
-
             if (player > 0)
             {
                 return devices.Any(t => t.PlayerChannel.Contains(player));
@@ -761,71 +758,6 @@ namespace Vocaluxe.Base
         public static int GetNumScreens()
         {
             return Config.Graphics.NumScreens;
-        }
-
-        /// <summary>
-        ///     Try to assign automatically player 1 and 2 to usb-mics.
-        /// </summary>
-        public static bool AutoAssignMics()
-        {
-            //Look for (usb-)mic
-            //SRecordDevice[] Devices = new SRecordDevice[CRecord.RecordGetDevices().Length];
-            var devices = CRecord.GetDevices();
-            if (devices == null)
-            {
-                return false;
-            }
-
-            foreach (var device in devices)
-            {
-                //Has Device some signal-names in name -> This could be a (usb-)mic
-                if (Regex.IsMatch(device.Name, "Usb|Wireless", RegexOptions.IgnoreCase))
-                {
-                    //Check if there is one or more channels
-                    if (device.Channels >= 2)
-                    {
-                        //Set this device to player 1
-                        Config.Record.MicConfig[0].DeviceName = device.Name;
-                        Config.Record.MicConfig[0].DeviceDriver = device.Driver;
-                        Config.Record.MicConfig[0].Channel = 1;
-                        //Set this device to player 2
-                        Config.Record.MicConfig[1].DeviceName = device.Name;
-                        Config.Record.MicConfig[1].DeviceDriver = device.Driver;
-                        Config.Record.MicConfig[1].Channel = 2;
-
-                        return true;
-                    }
-                }
-            }
-
-            //If no usb-mics found -> Look for Devices with "mic" or "mik" 
-            foreach (var device in devices)
-            {
-                //Has Device some signal-names in name -> This could be a mic
-                if (Regex.IsMatch(device.Name, "Mic|Mik", RegexOptions.IgnoreCase))
-                {
-                    //Check if there is one or more channels
-                    if (device.Channels >= 1)
-                    {
-                        //Set this device to player 1
-                        Config.Record.MicConfig[0].DeviceName = device.Name;
-                        Config.Record.MicConfig[0].DeviceDriver = device.Driver;
-                        Config.Record.MicConfig[0].Channel = 1;
-
-                        if (device.Channels >= 2)
-                        {
-                            //Set this device to player 2
-                            Config.Record.MicConfig[1].DeviceName = device.Name;
-                            Config.Record.MicConfig[1].DeviceDriver = device.Driver;
-                            Config.Record.MicConfig[1].Channel = 2;
-
-                            return true;
-                        }
-                    }
-                }
-            }
-
-            return false;
         }
 
         /// <summary>

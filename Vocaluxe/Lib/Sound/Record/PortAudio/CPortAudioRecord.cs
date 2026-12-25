@@ -64,7 +64,7 @@ namespace Vocaluxe.Lib.Sound.Record.PortAudio
                     var info = PortAudioSharp.PortAudio.Pa_GetDeviceInfo(i);
                     if (info.hostApi == hostAPI && info.maxInputChannels > 0)
                     {
-                        var dev = new CRecordDevice(i, info.name, info.name + i, info.maxInputChannels);
+                        var dev = CRecordDevice.FromPortAudio(i, info.name, info.maxInputChannels);
 
                         _Devices.Add(dev);
                     }

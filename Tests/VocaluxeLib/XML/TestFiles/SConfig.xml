@@ -129,6 +129,7 @@
       <DeviceDriver />
       <Channel>0</Channel>
     </MicConfig>
+    <MicsManuallyConfigured>False</MicsManuallyConfigured>
     <MicDelay>200</MicDelay>
   </Record>
   <Server>

@@ -127,4 +127,7 @@ flatpak run org.vocaluxe.Vocaluxe
   and converts it to 44.1 kHz for pitch analysis. The game log reports the device, capture rate and channel count.
 * The web server for the WebApp is on by default, so phones in the local network can connect to it. You can switch it
   off in the server options. The default port is 3000. If your system has a firewall, open this port.
+* Vocaluxe checks recording devices at startup. Saved microphones that are absent appear as “Not connected”
+  in the recording options. Reconnect them and restart Vocaluxe to use their assigned channels again.
+  USB adapters whose ALSA names contain a unique `Serial#` keep their assignments when the card order changes.
 * Webcams are not available on Linux yet.

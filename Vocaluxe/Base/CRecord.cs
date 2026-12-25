@@ -15,7 +15,7 @@
 // along with Vocaluxe. If not, see <http://www.gnu.org/licenses/>.
 #endregion
 
-using System.Collections.ObjectModel;
+using System.Collections.Generic;
 using Vocaluxe.Lib.Sound.Record;
 using Vocaluxe.Lib.Sound.Record.PortAudio;
 using VocaluxeLib;
@@ -50,7 +50,19 @@ namespace Vocaluxe.Base
                     break;
             }
 
-            return _Record.Init();
+            if (!_Record.Init())
+            {
+                return false;
+            }
+
+            var devices = GetDevices();
+            if (CMicAssignments.AutoAssign(devices, CConfig.Config.Record))
+            {
+                CConfig.SaveConfig();
+            }
+
+            CMicAssignments.Restore(devices, CConfig.Config.Record.MicConfig);
+            return true;
         }
 
         public static void Close()
@@ -122,39 +134,9 @@ namespace Vocaluxe.Base
             return _Record.ToneWeigth(player);
         }
 
-        public static ReadOnlyCollection<CRecordDevice> GetDevices()
+        public static IReadOnlyList<CRecordDevice> GetDevices()
         {
-            var devices = _Record.RecordDevices();
-
-            if (devices != null)
-            {
-                foreach (var device in devices)
-                {
-                    for (var ch = 0; ch < device.Channels; ++ch)
-                    {
-                        device.PlayerChannel[ch] = _GetPlayerFromMicConfig(device.Name, device.Driver, ch + 1);
-                    }
-                }
-
-                return devices;
-            }
-
-            return null;
-        }
-
-        private static int _GetPlayerFromMicConfig(string device, string devicedriver, int channel)
-        {
-            for (var p = 0; p < CSettings.MaxNumPlayer; p++)
-            {
-                if (CConfig.Config.Record.MicConfig[p].DeviceName == device &&
-                    CConfig.Config.Record.MicConfig[p].DeviceDriver == devicedriver &&
-                    CConfig.Config.Record.MicConfig[p].Channel == channel)
-                {
-                    return p + 1;
-                }
-            }
-
-            return 0;
+            return _Record.RecordDevices() ?? [];
         }
     }
 }
